@@ -7,8 +7,9 @@ const styles = StyleSheet.create({
   sectionHeading: { fontSize: 13, marginBottom: 4, color: '#4a3323', fontWeight: 700 },
   metaRow: { flexDirection: 'row', marginBottom: 10 },
   metaItem: { fontSize: 9, color: '#333', marginRight: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  photoCell: { width: '31.5%', marginRight: '2.75%', marginBottom: 10 },
+  photoRow: { flexDirection: 'row', marginBottom: 10 },
+  photoCell: { width: '31.5%', marginRight: '2.75%' },
+  photoCellLast: { width: '31.5%' },
   photoImage: { width: '100%', height: 140, borderRadius: 3 },
   photoCaption: { fontSize: 7, color: '#666', marginTop: 2, textAlign: 'center' },
   footer: {
@@ -43,6 +44,16 @@ function formatDate(ts: number): string {
   return new Date(ts).toLocaleString();
 }
 
+const PHOTOS_PER_ROW = 3;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    rows.push(items.slice(i, i + size));
+  }
+  return rows;
+}
+
 function ContractDocument({ data }: { data: PdfContractInput }) {
   return (
     <Document title={`Contract ${data.contractNumber}`}>
@@ -60,15 +71,19 @@ function ContractDocument({ data }: { data: PdfContractInput }) {
             <Text style={styles.metaItem}>Grade: {section.grade || '—'}</Text>
             <Text style={styles.metaItem}>{section.photos.length} photo(s)</Text>
           </View>
-          <View style={styles.grid}>
-            {section.photos.map((p, i) => (
-              <View key={i} style={styles.photoCell}>
-                {/* @react-pdf/renderer's Image is unrelated to next/image or <img> — no alt prop exists. */}
-                {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                <Image src={p.dataUrl} style={styles.photoImage} />
-                <Text style={styles.photoCaption}>
-                  {i + 1} — {formatDate(p.capturedAt)}
-                </Text>
+          <View>
+            {chunk(section.photos, PHOTOS_PER_ROW).map((row, rowIndex) => (
+              <View key={rowIndex} style={styles.photoRow}>
+                {row.map((p, i) => (
+                  <View key={i} style={i === row.length - 1 ? styles.photoCellLast : styles.photoCell}>
+                    {/* @react-pdf/renderer's Image is unrelated to next/image or <img> — no alt prop exists. */}
+                    {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                    <Image src={p.dataUrl} style={styles.photoImage} />
+                    <Text style={styles.photoCaption}>
+                      {rowIndex * PHOTOS_PER_ROW + i + 1} — {formatDate(p.capturedAt)}
+                    </Text>
+                  </View>
+                ))}
               </View>
             ))}
           </View>

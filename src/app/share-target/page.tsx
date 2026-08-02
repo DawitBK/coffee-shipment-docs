@@ -33,7 +33,17 @@ function ShareTargetInner() {
         );
         return;
       }
-      setFiles(batch.files.map((f) => new File([f.blob], f.name, { type: f.type })));
+      // f.blob round-trips through IndexedDB as the original shared File, so
+      // it normally already carries the real lastModified — but rebuild it
+      // explicitly rather than assume, since re-wrapping in `new File(...)`
+      // without passing lastModified silently resets it to "now" and would
+      // quietly break the chronological-order fallback in lib/exif.ts.
+      setFiles(
+        batch.files.map((f) => {
+          const lastModified = f.blob instanceof File ? f.blob.lastModified : Date.now();
+          return new File([f.blob], f.name, { type: f.type, lastModified });
+        })
+      );
     });
     return () => {
       cancelled = true;

@@ -17,10 +17,14 @@ function parseExifDateTime(value: string): number | null {
 
 /**
  * Reads a photo's EXIF capture timestamp. If missing (screenshots, or a
- * sharing app that stripped metadata), falls back to `fallbackOrder` —
- * the file's position within its share batch — offset from "now" so
- * fallback photos still sort in received order relative to each other
- * and relative to already-stored EXIF-dated photos in the same session.
+ * sharing app that stripped metadata), falls back to the file's own
+ * `lastModified` — the real filesystem timestamp Android sets from the
+ * camera's capture time — which reflects true chronology even when EXIF
+ * is gone. Only if that's unavailable does it fall back to `fallbackOrder`
+ * (the file's position within its share batch), which carries no real
+ * timing information and is a last resort, not a real ordering signal:
+ * gallery multi-select order does not reliably match capture order (many
+ * Android galleries display/select newest-first).
  */
 export async function extractCapturedAt(file: File | Blob, fallbackOrder: number): Promise<CaptureTimeResult> {
   try {
@@ -39,6 +43,10 @@ export async function extractCapturedAt(file: File | Blob, fallbackOrder: number
     }
   } catch {
     // Unreadable/corrupt EXIF — fall through to the fallback below.
+  }
+
+  if (file instanceof File && file.lastModified) {
+    return { capturedAt: file.lastModified, source: 'fallback-order' };
   }
   return { capturedAt: Date.now() + fallbackOrder, source: 'fallback-order' };
 }
