@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { processIncomingFiles, type ProcessedPhoto } from '@/lib/intake';
-import { ensureContract, addCertSection, addPhoto, listContracts, deleteShareStagingBatch } from '@/lib/db';
+import { ensureContract, addCertSection, addPhoto, listContracts, listCertSections, deleteShareStagingBatch } from '@/lib/db';
 
 const LAST_CONTRACT_KEY = 'csd_last_contract';
 
@@ -27,6 +27,13 @@ export default function CertBatchForm({ files, batchId, presetContractNumber }: 
   const [contractOptions, setContractOptions] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Coffee type and grade are attributes of the contract as a whole, not of
+  // each cert-number batch — every cert under one contract shares the same
+  // coffee and grade. Once a contract already has at least one cert
+  // section, inherit those values from it instead of asking again.
+  const [existingMeta, setExistingMeta] = useState<{ coffeeType: string; grade: string } | null>(null);
+  const effectiveContractNumber = presetContractNumber ?? contractNumber;
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +65,23 @@ export default function CertBatchForm({ files, batchId, presetContractNumber }: 
     listContracts().then((contracts) => setContractOptions(contracts.map((c) => c.contractNumber)));
   }, [presetContractNumber]);
 
+  useEffect(() => {
+    const trimmed = effectiveContractNumber.trim();
+    if (!trimmed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setExistingMeta(null);
+      return;
+    }
+    let cancelled = false;
+    listCertSections(trimmed).then((sections) => {
+      if (cancelled) return;
+      setExistingMeta(sections.length > 0 ? { coffeeType: sections[0].coffeeType, grade: sections[0].grade } : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveContractNumber]);
+
   const sortedProcessed = useMemo(
     () => (processed ? [...processed].sort((a, b) => a.capturedAt - b.capturedAt) : null),
     [processed]
@@ -67,7 +91,7 @@ export default function CertBatchForm({ files, batchId, presetContractNumber }: 
     e.preventDefault();
     setFormError(null);
 
-    const trimmedContract = contractNumber.trim();
+    const trimmedContract = effectiveContractNumber.trim();
     const trimmedCert = certNumber.trim();
     if (!trimmedContract || !trimmedCert) {
       setFormError('Contract number and cert number are required.');
@@ -78,14 +102,17 @@ export default function CertBatchForm({ files, batchId, presetContractNumber }: 
       return;
     }
 
+    const effectiveCoffeeType = existingMeta ? existingMeta.coffeeType : coffeeType.trim();
+    const effectiveGrade = existingMeta ? existingMeta.grade : grade.trim();
+
     setSubmitting(true);
     try {
       const contract = await ensureContract(trimmedContract);
       const section = await addCertSection({
         contractNumber: contract.contractNumber,
         certNumber: trimmedCert,
-        coffeeType: coffeeType.trim(),
-        grade: grade.trim(),
+        coffeeType: effectiveCoffeeType,
+        grade: effectiveGrade,
       });
 
       for (const p of sortedProcessed) {
@@ -133,43 +160,64 @@ export default function CertBatchForm({ files, batchId, presetContractNumber }: 
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label="Contract number">
-          <input
-            list="contract-options"
-            value={contractNumber}
-            onChange={(e) => setContractNumber(e.target.value)}
-            className="w-full border border-[#d8cdbb] rounded px-3 py-2"
-            required
-          />
-          <datalist id="contract-options">
-            {contractOptions.map((c) => (
-              <option value={c} key={c} />
-            ))}
-          </datalist>
-        </Field>
+        {presetContractNumber ? (
+          <div className="sm:col-span-2">
+            <span className="block text-sm text-[#6f4e37] mb-1">Contract</span>
+            <p className="font-medium text-[#4a3323]">{presetContractNumber}</p>
+          </div>
+        ) : (
+          <Field label="Contract number">
+            <input
+              list="contract-options"
+              value={contractNumber}
+              onChange={(e) => setContractNumber(e.target.value)}
+              className="w-full border border-[#d8cdbb] rounded px-3 py-2"
+              required
+            />
+            <datalist id="contract-options">
+              {contractOptions.map((c) => (
+                <option value={c} key={c} />
+              ))}
+            </datalist>
+          </Field>
+        )}
         <Field label="Cert number">
           <input
             value={certNumber}
             onChange={(e) => setCertNumber(e.target.value)}
             className="w-full border border-[#d8cdbb] rounded px-3 py-2"
             required
+            autoFocus={Boolean(presetContractNumber)}
           />
         </Field>
         <Field label="Coffee type">
-          <input
-            value={coffeeType}
-            onChange={(e) => setCoffeeType(e.target.value)}
-            className="w-full border border-[#d8cdbb] rounded px-3 py-2"
-          />
+          {existingMeta ? (
+            <LockedValue value={existingMeta.coffeeType} />
+          ) : (
+            <input
+              value={coffeeType}
+              onChange={(e) => setCoffeeType(e.target.value)}
+              className="w-full border border-[#d8cdbb] rounded px-3 py-2"
+            />
+          )}
         </Field>
         <Field label="Grade">
-          <input
-            value={grade}
-            onChange={(e) => setGrade(e.target.value)}
-            className="w-full border border-[#d8cdbb] rounded px-3 py-2"
-          />
+          {existingMeta ? (
+            <LockedValue value={existingMeta.grade} />
+          ) : (
+            <input
+              value={grade}
+              onChange={(e) => setGrade(e.target.value)}
+              className="w-full border border-[#d8cdbb] rounded px-3 py-2"
+            />
+          )}
         </Field>
       </div>
+      {existingMeta && (
+        <p className="text-xs text-[#6f4e37] -mt-3">
+          Coffee type and grade are carried over from this contract&apos;s other certs.
+        </p>
+      )}
 
       {formError && <p className="text-sm text-red-600">{formError}</p>}
 
@@ -190,6 +238,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="block text-sm text-[#6f4e37] mb-1">{label}</span>
       {children}
     </label>
+  );
+}
+
+function LockedValue({ value }: { value: string }) {
+  return (
+    <p className="w-full border border-[#e5dbc9] rounded px-3 py-2 bg-[#f5f0e8] text-[#4a3323]">
+      {value || '—'}
+    </p>
   );
 }
 
