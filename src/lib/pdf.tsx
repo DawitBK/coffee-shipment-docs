@@ -2,25 +2,18 @@ import { Document, Page, View, Text, Image, StyleSheet, pdf } from '@react-pdf/r
 
 const styles = StyleSheet.create({
   page: { padding: 28, fontSize: 10, fontFamily: 'Helvetica' },
-  title: { fontSize: 18, marginBottom: 4, color: '#4a3323' },
-  subtitle: { fontSize: 10, color: '#6f4e37', marginBottom: 16 },
-  sectionHeading: { fontSize: 13, marginBottom: 4, color: '#4a3323', fontWeight: 700 },
-  metaRow: { flexDirection: 'row', marginBottom: 10 },
-  metaItem: { fontSize: 9, color: '#333', marginRight: 14 },
+  title: {
+    fontSize: 13,
+    fontWeight: 700,
+    color: '#000',
+    backgroundColor: '#ffff00',
+    marginBottom: 16,
+  },
+  sectionHeading: { fontSize: 11, marginBottom: 12, color: '#000', fontWeight: 700 },
   photoRow: { flexDirection: 'row', marginBottom: 10 },
   photoCell: { width: '31.5%', marginRight: '2.75%' },
   photoCellLast: { width: '31.5%' },
   photoImage: { width: '100%', height: 140, borderRadius: 3 },
-  photoCaption: { fontSize: 7, color: '#666', marginTop: 2, textAlign: 'center' },
-  footer: {
-    position: 'absolute',
-    bottom: 12,
-    left: 28,
-    right: 28,
-    fontSize: 8,
-    color: '#999',
-    textAlign: 'center',
-  },
 });
 
 export interface PdfPhotoInput {
@@ -40,10 +33,6 @@ export interface PdfContractInput {
   sections: PdfCertSectionInput[];
 }
 
-function formatDate(ts: number): string {
-  return new Date(ts).toLocaleString();
-}
-
 const PHOTOS_PER_ROW = 3;
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -54,23 +43,24 @@ function chunk<T>(items: T[], size: number): T[][] {
   return rows;
 }
 
+function buildTitle(data: PdfContractInput): string {
+  const { coffeeType, grade } = data.sections[0] ?? { coffeeType: '', grade: '' };
+  const certList = data.sections.map((s) => s.certNumber).join(', ');
+  return [`Stuffing for ${data.contractNumber}`, coffeeType, grade, `Cert No. ${certList}`]
+    .filter(Boolean)
+    .join(' ');
+}
+
 function ContractDocument({ data }: { data: PdfContractInput }) {
+  const title = buildTitle(data);
   return (
     <Document title={`Contract ${data.contractNumber}`}>
       {data.sections.map((section, sIndex) => (
         <Page key={sIndex} size="A4" style={styles.page} break={sIndex > 0}>
           {sIndex === 0 && (
-            <View>
-              <Text style={styles.title}>Contract {data.contractNumber}</Text>
-              <Text style={styles.subtitle}>Generated {new Date().toLocaleString()}</Text>
-            </View>
+            <Text style={styles.title}>{title}</Text>
           )}
-          <Text style={styles.sectionHeading}>Cert Number: {section.certNumber}</Text>
-          <View style={styles.metaRow}>
-            <Text style={styles.metaItem}>Coffee type: {section.coffeeType || '—'}</Text>
-            <Text style={styles.metaItem}>Grade: {section.grade || '—'}</Text>
-            <Text style={styles.metaItem}>{section.photos.length} photo(s)</Text>
-          </View>
+          <Text style={styles.sectionHeading}>Cert No. {section.certNumber}</Text>
           <View>
             {chunk(section.photos, PHOTOS_PER_ROW).map((row, rowIndex) => (
               <View key={rowIndex} style={styles.photoRow}>
@@ -79,19 +69,11 @@ function ContractDocument({ data }: { data: PdfContractInput }) {
                     {/* @react-pdf/renderer's Image is unrelated to next/image or <img> — no alt prop exists. */}
                     {/* eslint-disable-next-line jsx-a11y/alt-text */}
                     <Image src={p.dataUrl} style={styles.photoImage} />
-                    <Text style={styles.photoCaption}>
-                      {rowIndex * PHOTOS_PER_ROW + i + 1} — {formatDate(p.capturedAt)}
-                    </Text>
                   </View>
                 ))}
               </View>
             ))}
           </View>
-          <Text
-            style={styles.footer}
-            fixed
-            render={({ pageNumber, totalPages }) => `Contract ${data.contractNumber} — page ${pageNumber} of ${totalPages}`}
-          />
         </Page>
       ))}
     </Document>
