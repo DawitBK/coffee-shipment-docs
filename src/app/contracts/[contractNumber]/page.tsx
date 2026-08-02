@@ -8,6 +8,7 @@ import type { Contract, CertSection, Photo } from '@/types';
 import FinalizeButton from '@/components/FinalizeButton';
 import CertSectionCard from '@/components/CertSectionCard';
 import EditableContractHeading from '@/components/EditableContractHeading';
+import DeleteContractButton from '@/components/DeleteContractButton';
 
 interface SectionWithPhotos extends CertSection {
   photos: Photo[];
@@ -88,6 +89,15 @@ export default function ContractDetailPage() {
           onFinalized={load}
         />
       )}
+
+      <div className="pt-4 border-t border-[#e5dbc9]">
+        <DeleteContractButton
+          contractNumber={contractNumber}
+          onDeleted={() => router.push('/')}
+          label="Delete this contract"
+          className="w-full border border-red-300 text-red-600 rounded px-3 py-2 text-sm font-medium disabled:opacity-60"
+        />
+      </div>
     </main>
   );
 }

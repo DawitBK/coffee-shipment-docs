@@ -128,6 +128,39 @@ export async function renameContract(oldNumber: string, newNumber: string): Prom
   await tx.done;
 }
 
+/** Wipes a contract number completely — every cert section and every photo
+ * under it, plus the contract row itself — so it's a true clean slate: the
+ * next time this contractNumber is used, listCertSections() finds nothing
+ * and the coffee-type/grade inheritance lock in CertBatchForm won't kick
+ * in. A plain delete of just the contracts row is NOT enough: cert
+ * sections are looked up by their own `contractNumber` field (an index),
+ * independent of whether a contracts row exists, so orphaned sections
+ * would keep locking the fields and would resurface on the contract page
+ * the next time this number was reused. */
+export async function deleteContract(contractNumber: string): Promise<void> {
+  const db = await getDb();
+  const sections = await db.getAllFromIndex('certSections', 'by-contractNumber', contractNumber);
+  const photosBySection = await Promise.all(
+    sections.map((s) => db.getAllFromIndex('photos', 'by-certSectionId', s.id))
+  );
+
+  const tx = db.transaction(['contracts', 'certSections', 'photos'], 'readwrite');
+  const photoStore = tx.objectStore('photos');
+  const certStore = tx.objectStore('certSections');
+
+  for (const photos of photosBySection) {
+    for (const photo of photos) {
+      await photoStore.delete(photo.id);
+    }
+  }
+  for (const section of sections) {
+    await certStore.delete(section.id);
+  }
+  await tx.objectStore('contracts').delete(contractNumber);
+
+  await tx.done;
+}
+
 export async function finalizeContract(contractNumber: string): Promise<void> {
   const db = await getDb();
   const existing = await db.get('contracts', contractNumber);

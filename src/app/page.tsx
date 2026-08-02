@@ -1,16 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { listContracts } from '@/lib/db';
 import type { Contract } from '@/types';
+import DeleteContractButton from '@/components/DeleteContractButton';
 
 export default function HomePage() {
   const [contracts, setContracts] = useState<Contract[] | null>(null);
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     listContracts().then(setContracts);
   }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   return (
     <main className="max-w-2xl mx-auto p-4 space-y-6 w-full">
@@ -34,10 +39,10 @@ export default function HomePage() {
 
       <ul className="space-y-2">
         {contracts?.map((c) => (
-          <li key={c.contractNumber}>
+          <li key={c.contractNumber} className="flex items-stretch gap-2">
             <Link
               href={`/contracts/${encodeURIComponent(c.contractNumber)}`}
-              className="flex items-center justify-between bg-white border border-[#e5dbc9] rounded px-4 py-3"
+              className="flex-1 flex items-center justify-between bg-white border border-[#e5dbc9] rounded px-4 py-3"
             >
               <span className="font-medium text-[#4a3323]">{c.contractNumber}</span>
               <span
@@ -48,6 +53,11 @@ export default function HomePage() {
                 {c.status === 'finalized' ? 'Finalized' : 'Draft'}
               </span>
             </Link>
+            <DeleteContractButton
+              contractNumber={c.contractNumber}
+              onDeleted={reload}
+              className="text-xs text-red-600 border border-red-200 rounded px-3 disabled:opacity-60"
+            />
           </li>
         ))}
       </ul>
