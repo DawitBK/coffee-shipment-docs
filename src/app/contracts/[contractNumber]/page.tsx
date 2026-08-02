@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { getContract, listCertSections, listPhotos, deleteCertSection } from '@/lib/db';
 import type { Contract, CertSection, Photo } from '@/types';
 import FinalizeButton from '@/components/FinalizeButton';
+import CertSectionCard from '@/components/CertSectionCard';
+import EditableContractHeading from '@/components/EditableContractHeading';
 
 interface SectionWithPhotos extends CertSection {
   photos: Photo[];
@@ -13,6 +15,7 @@ interface SectionWithPhotos extends CertSection {
 
 export default function ContractDetailPage() {
   const params = useParams<{ contractNumber: string }>();
+  const router = useRouter();
   const contractNumber = decodeURIComponent(params.contractNumber);
 
   const [contract, setContract] = useState<Contract | null | undefined>(undefined);
@@ -36,6 +39,10 @@ export default function ContractDetailPage() {
     load();
   }
 
+  function handleRenamed(newContractNumber: string) {
+    router.replace(`/contracts/${encodeURIComponent(newContractNumber)}`);
+  }
+
   if (contract === undefined) {
     return <main className="max-w-2xl mx-auto p-4">Loading…</main>;
   }
@@ -47,7 +54,7 @@ export default function ContractDetailPage() {
           <Link href="/" className="text-sm text-[#6f4e37]">
             &larr; All contracts
           </Link>
-          <h1 className="text-xl font-semibold text-[#4a3323]">Contract {contractNumber}</h1>
+          <EditableContractHeading contractNumber={contractNumber} onRenamed={handleRenamed} />
         </div>
         <span
           className={`text-xs rounded px-2 py-1 h-fit ${
@@ -69,43 +76,18 @@ export default function ContractDetailPage() {
 
       <ul className="space-y-3">
         {sections.map((s) => (
-          <li key={s.id} className="bg-white border border-[#e5dbc9] rounded p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-medium text-[#4a3323]">Cert {s.certNumber}</span>
-              <button onClick={() => handleDeleteSection(s.id)} className="text-xs text-red-600">
-                Remove
-              </button>
-            </div>
-            <p className="text-xs text-[#6f4e37] mb-2">
-              {s.coffeeType || '—'} · {s.grade || '—'} · {s.photos.length} photo(s)
-            </p>
-            <div className="grid grid-cols-6 gap-1">
-              {[...s.photos]
-                .sort((a, b) => a.capturedAt - b.capturedAt)
-                .map((p) => (
-                  <PhotoThumb key={p.id} photo={p} />
-                ))}
-            </div>
-          </li>
+          <CertSectionCard key={s.id} section={s} onUpdated={load} onDelete={() => handleDeleteSection(s.id)} />
         ))}
       </ul>
 
-      {contract && <FinalizeButton contractNumber={contractNumber} disabled={sections.length === 0} onFinalized={load} />}
+      {contract && (
+        <FinalizeButton
+          contractNumber={contractNumber}
+          disabled={sections.length === 0}
+          alreadyFinalized={contract.status === 'finalized'}
+          onFinalized={load}
+        />
+      )}
     </main>
   );
-}
-
-function PhotoThumb({ photo }: { photo: Photo }) {
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    const objUrl = URL.createObjectURL(photo.thumbnailBlob);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUrl(objUrl);
-    return () => URL.revokeObjectURL(objUrl);
-  }, [photo.thumbnailBlob]);
-
-  if (!url) return <div className="w-full aspect-square bg-[#eee] rounded" />;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" className="w-full aspect-square object-cover rounded" />;
 }

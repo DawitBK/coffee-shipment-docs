@@ -7,10 +7,11 @@ import { buildPdfBlob, blobToDataUrl, type PdfContractInput, type PdfCertSection
 interface Props {
   contractNumber: string;
   disabled?: boolean;
+  alreadyFinalized?: boolean;
   onFinalized?: () => void;
 }
 
-export default function FinalizeButton({ contractNumber, disabled, onFinalized }: Props) {
+export default function FinalizeButton({ contractNumber, disabled, alreadyFinalized, onFinalized }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
@@ -94,7 +95,7 @@ export default function FinalizeButton({ contractNumber, disabled, onFinalized }
         disabled={disabled || busy}
         className="w-full bg-[#2f6f4e] text-white rounded px-3 py-2 font-medium disabled:opacity-60"
       >
-        {busy ? 'Generating PDF…' : 'Finalize & Download PDF'}
+        {busy ? 'Generating PDF…' : alreadyFinalized ? 'Regenerate PDF with edits' : 'Finalize & Download PDF'}
       </button>
       {pdfBlob && (
         <button

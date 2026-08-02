@@ -93,6 +93,41 @@ async function touchContract(contractNumber: string): Promise<void> {
   }
 }
 
+/** Corrects a mistyped contract number after the fact. contractNumber is
+ * both the contracts store's primary key and a denormalized field on every
+ * cert section and photo (for indexing), so this has to migrate all three
+ * rather than a plain rename. */
+export async function renameContract(oldNumber: string, newNumber: string): Promise<void> {
+  if (oldNumber === newNumber) return;
+  const db = await getDb();
+
+  const [existing, clash] = await Promise.all([
+    db.get('contracts', oldNumber),
+    db.get('contracts', newNumber),
+  ]);
+  if (!existing) throw new Error(`Contract ${oldNumber} not found.`);
+  if (clash) throw new Error(`A contract numbered ${newNumber} already exists.`);
+
+  const sections = await db.getAllFromIndex('certSections', 'by-contractNumber', oldNumber);
+
+  const tx = db.transaction(['contracts', 'certSections', 'photos'], 'readwrite');
+  const certStore = tx.objectStore('certSections');
+  const photoStore = tx.objectStore('photos');
+
+  await tx.objectStore('contracts').put({ ...existing, contractNumber: newNumber, updatedAt: Date.now() });
+  await tx.objectStore('contracts').delete(oldNumber);
+
+  for (const section of sections) {
+    await certStore.put({ ...section, contractNumber: newNumber });
+    const photos = await photoStore.index('by-certSectionId').getAll(section.id);
+    for (const photo of photos) {
+      await photoStore.put({ ...photo, contractNumber: newNumber });
+    }
+  }
+
+  await tx.done;
+}
+
 export async function finalizeContract(contractNumber: string): Promise<void> {
   const db = await getDb();
   const existing = await db.get('contracts', contractNumber);
@@ -132,6 +167,17 @@ export async function deleteCertSection(certSectionId: string, contractNumber: s
   await Promise.all(photos.map((p) => tx.objectStore('photos').delete(p.id)));
   await tx.done;
   await touchContract(contractNumber);
+}
+
+export async function updateCertSection(
+  certSectionId: string,
+  updates: Pick<CertSection, 'certNumber' | 'coffeeType' | 'grade'>
+): Promise<void> {
+  const db = await getDb();
+  const existing = await db.get('certSections', certSectionId);
+  if (!existing) return;
+  await db.put('certSections', { ...existing, ...updates });
+  await touchContract(existing.contractNumber);
 }
 
 // --- Photos ---
