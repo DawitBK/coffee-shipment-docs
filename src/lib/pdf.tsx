@@ -46,7 +46,11 @@ function chunk<T>(items: T[], size: number): T[][] {
 function buildTitle(data: PdfContractInput): string {
   const { coffeeType, grade } = data.sections[0] ?? { coffeeType: '', grade: '' };
   const certList = data.sections.map((s) => s.certNumber).join(', ');
-  return [`Stuffing for ${data.contractNumber}`, coffeeType, grade, `Cert No. ${certList}`]
+  // Strip any "Stuffing for" the contract number itself already starts
+  // with (e.g. if it was typed in as part of the contract number) so the
+  // fixed prefix below never ends up doubled.
+  const contractNumber = data.contractNumber.replace(/^\s*stuffing for\s+/i, '');
+  return [`Stuffing for ${contractNumber}`, coffeeType, grade, `Cert No. ${certList}`]
     .filter(Boolean)
     .join(' ');
 }
